@@ -1,0 +1,248 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sticker Studio</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    background: #101114;
+    color: #ffffff;
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 20px;
+}
+
+main {
+    max-width: 480px;
+    margin: auto;
+}
+
+h1 {
+    color: #ff9838;
+    margin-bottom: 5px;
+}
+
+p {
+    color: #aaaaaa;
+    line-height: 1.5;
+}
+
+canvas {
+    width: 100%;
+    border-radius: 16px;
+    background-color: #cccccc;
+    background-image: conic-gradient(
+        #eeeeee 25%, #cccccc 0 50%,
+        #eeeeee 0 75%, #cccccc 0
+    );
+    background-size: 24px 24px;
+}
+
+button, .upload {
+    display: block;
+    width: 100%;
+    padding: 16px;
+    margin: 12px 0;
+    border: none;
+    border-radius: 12px;
+    background: #ff9838;
+    color: #111111;
+    font-size: 16px;
+    font-weight: bold;
+    text-align: center;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.4;
+}
+
+input[type="range"] {
+    width: 100%;
+    accent-color: #ff9838;
+}
+
+#arquivo {
+    display: none;
+}
+
+#status {
+    font-size: 14px;
+}
+
+footer {
+    text-align: center;
+    color: #888888;
+    font-size: 12px;
+    margin-top: 24px;
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>Sticker Studio</h1>
+<p>Suas figurinhas. Sem anúncios. Sem bordas.</p>
+
+<label class="upload" for="arquivo">
+    Importar imagem
+</label>
+
+<input type="file" id="arquivo" accept="image/*">
+
+<canvas id="preview" width="512" height="512"></canvas>
+
+<p>Ajustar tamanho</p>
+
+<input type="range" id="zoom"
+       min="0.3" max="2" step="0.05" value="1">
+
+<button id="baixar" disabled>
+    Baixar WebP
+</button>
+
+<button id="compartilhar" disabled>
+    Compartilhar
+</button>
+
+<p id="status">Importe uma imagem para começar.</p>
+
+<footer>
+    Sticker Studio V0.1 | Bluesman-Ce
+</footer>
+
+</main>
+
+<script>
+const canvas = document.getElementById("preview");
+const ctx = canvas.getContext("2d");
+const arquivo = document.getElementById("arquivo");
+const zoom = document.getElementById("zoom");
+const status = document.getElementById("status");
+const baixar = document.getElementById("baixar");
+const compartilhar = document.getElementById("compartilhar");
+
+let imagem = null;
+
+arquivo.addEventListener("change", () => {
+    const foto = arquivo.files[0];
+    if (!foto) return;
+
+    const url = URL.createObjectURL(foto);
+    const novaImagem = new Image();
+
+    novaImagem.onload = () => {
+        imagem = novaImagem;
+        URL.revokeObjectURL(url);
+        zoom.value = 1;
+        desenhar();
+
+        baixar.disabled = false;
+        compartilhar.disabled = false;
+
+        status.textContent = "Imagem carregada com sucesso.";
+    };
+
+    novaImagem.onerror = () => {
+        URL.revokeObjectURL(url);
+        status.textContent = "Não foi possível abrir a imagem.";
+    };
+
+    novaImagem.src = url;
+});
+
+function desenhar() {
+    if (!imagem) return;
+
+    ctx.clearRect(0, 0, 512, 512);
+
+    const escala = Math.min(
+        512 / imagem.width,
+        512 / imagem.height
+    ) * Number(zoom.value);
+
+    const largura = imagem.width * escala;
+    const altura = imagem.height * escala;
+
+    ctx.drawImage(
+        imagem,
+        (512 - largura) / 2,
+        (512 - altura) / 2,
+        largura,
+        altura
+    );
+}
+
+zoom.addEventListener("input", desenhar);
+
+async function gerarWebP() {
+    for (const qualidade of [0.95, 0.8, 0.6, 0.4, 0.2, 0.1]) {
+        const blob = await new Promise(resolve =>
+            canvas.toBlob(resolve, "image/webp", qualidade)
+        );
+
+        if (!blob || blob.type !== "image/webp") {
+            throw new Error("Navegador sem suporte à exportação WebP.");
+        }
+
+        if (blob.size <= 100 * 1024) {
+            return blob;
+        }
+    }
+
+    throw new Error("Não foi possível atingir o limite de 100 KB.");
+}
+
+baixar.addEventListener("click", async () => {
+    try {
+        const blob = await gerarWebP();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = "figurinha.webp";
+        link.click();
+
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+
+        status.textContent =
+            "WebP gerado: " + (blob.size / 1024).toFixed(1) + " KB";
+    } catch (erro) {
+        status.textContent = erro.message;
+    }
+});
+
+compartilhar.addEventListener("click", async () => {
+    try {
+        const blob = await gerarWebP();
+
+        const file = new File(
+            [blob], "figurinha.webp",
+            { type: "image/webp" }
+        );
+
+        if (navigator.canShare &&
+            navigator.canShare({ files: [file] })) {
+
+            await navigator.share({ files: [file] });
+
+        } else {
+            status.textContent =
+                "Compartilhamento indisponível. Utilize Baixar WebP.";
+        }
+    } catch (erro) {
+        if (erro.name !== "AbortError") {
+            status.textContent = erro.message;
+        }
+    }
+});
+</script>
+
+</body>
+</html>
